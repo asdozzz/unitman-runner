@@ -850,6 +850,19 @@ func TestActivityWorkspaceTurnCollectsAndCleansArtifacts(t *testing.T) {
 	if !strings.Contains(joined, "find ") {
 		t.Fatalf("outbox was not scanned:\n%s", joined)
 	}
+
+	// Стабильный симлинк current создаётся при подготовке и удаляется при очистке.
+	if len(*commands) < 2 {
+		t.Fatalf("unexpected command count: %d", len(*commands))
+	}
+	prep := (*commands)[0]
+	if !strings.Contains(prep, "ln -sfn") || !strings.Contains(prep, artifactCurrentLinkPath) {
+		t.Fatalf("stable artifact link was not prepared:\n%s", prep)
+	}
+	cleanup := (*commands)[len(*commands)-1]
+	if !strings.Contains(cleanup, "rm -f") || !strings.Contains(cleanup, artifactCurrentLinkPath) {
+		t.Fatalf("stable artifact link was not cleaned:\n%s", cleanup)
+	}
 }
 
 func TestActivityUnitTurnNeverScansOutbox(t *testing.T) {

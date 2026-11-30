@@ -483,6 +483,14 @@ func TestCLIPromptArtifactInstructionOnlyWhenDirSet(t *testing.T) {
 	if !strings.Contains(prompt, "автоматически прикрепляются") {
 		t.Fatalf("artifact instruction is missing: %q", prompt)
 	}
+
+	// Стабильный путь для навыка «Положи в артефакты» и запрет менять имя.
+	if !strings.Contains(prompt, "/workspace/unitman_artifacts/current") {
+		t.Fatalf("stable artifact path is missing from prompt: %q", prompt)
+	}
+	if !strings.Contains(prompt, "не меняя расширение") {
+		t.Fatalf("existing-file copy rule is missing from prompt: %q", prompt)
+	}
 }
 
 func TestCLIPromptArtifactComposesWithReadOnlyInstructions(t *testing.T) {

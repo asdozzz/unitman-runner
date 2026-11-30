@@ -27,6 +27,14 @@ const (
 	// Не пересекается с unitman_files (read-only input) и каталогами проектов.
 	artifactDirName = "unitman_artifacts"
 
+	// artifactCurrentLinkName — имя стабильного симлинка на каталог артефактов
+	// текущего хода. Нужен навыку «Положи в артефакты»: workflowId меняется
+	// каждый ход, а тело SKILL.md статично.
+	artifactCurrentLinkName = "current"
+
+	// artifactCurrentLinkPath — контейнерный путь стабильного симлинка.
+	artifactCurrentLinkPath = workspaceContainerDir + "/" + artifactDirName + "/" + artifactCurrentLinkName
+
 	maxArtifactBytes      = 2 * 1024 * 1024
 	maxArtifacts          = 5
 	maxTotalArtifactBytes = 8 * 1024 * 1024
@@ -346,8 +354,9 @@ func (a *Activities) sobratIOtpravitArtefakty(
 		}
 	}
 
-	// Исходящий ящик больше не нужен: содержимое уже на бэкенде.
-	cleanup := "rm -rf " + shellQuote(artifactDir)
+	// Исходящий ящик больше не нужен: содержимое уже на бэкенде. Симлинк
+	// current указывал на каталог этого хода — удаляем его вместе с каталогом.
+	cleanup := "rm -rf " + shellQuote(artifactDir) + " ; rm -f " + shellQuote(artifactCurrentLinkPath)
 	if _, cleanupErr := workspace.ExecCommandInWorkspace(ctx, workspaceDir, cleanup, workspaceContainerDir, nil); cleanupErr != nil {
 		log.Printf("opencode: artifact cleanup failed: workflowId=%s err=%s", workflowIDFunc(ctx), cleanupErr)
 	}

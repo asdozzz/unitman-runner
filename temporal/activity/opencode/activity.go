@@ -297,9 +297,14 @@ func (a *Activities) VipolnitHodOpenCodeActivity(ctx context.Context, cmd HodCom
 	if strings.TrimSpace(cmd.WorkspaceID) != "" {
 		if wfID := strings.TrimSpace(workflowIDFunc(ctx)); validPathSegment(wfID) {
 			dir := workspaceContainerDir + "/" + artifactDirName + "/" + wfID
-			command := "rm -rf " + shellQuote(dir) +
+			// Симлинк current — стабильный адрес каталога артефактов для навыка
+			// «Положи в артефакты»: workflowId меняется каждый ход. Ошибка
+			// симлинка не отключает артефакты: точный путь есть в промпте.
+			command := "mkdir -p " + shellQuote(workspaceContainerDir+"/"+artifactDirName) +
+				" && rm -rf " + shellQuote(dir) +
 				" && mkdir -p " + shellQuote(dir) +
-				" && chmod 0775 " + shellQuote(dir)
+				" && chmod 0775 " + shellQuote(dir) +
+				" && { ln -sfn " + shellQuote(dir) + " " + shellQuote(artifactCurrentLinkPath) + " || true; }"
 			started := time.Now()
 			_, prepErr := workspace.ExecCommandInWorkspace(ctx, workDir, command, workspaceContainerDir, nil)
 			p.addStep(ctx, "prepare "+artifactDirName, prepErrText(prepErr), prepErr == nil, started)
