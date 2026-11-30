@@ -1,0 +1,7 @@
+{
+    "TemporalHost": "localhost:7233",
+    "ApiHost": "http://localhost:8082",
+    "runnerId": "a8789d0f-947d-4633-823a-0cf78b5f65ff",
+    "runnerSecret": "70485a987e5da6ff32d74f01521d9beee65811c8acdbb68e323a6ee784b8a118",
+    "registryHost": "localhost:5000"
+}

@@ -51,7 +51,12 @@ func ensureProjectMainBranch(
 			return "", "", fmt.Errorf("очистить каталог проекта %s: %w", projectDir, err)
 		}
 
-		env, cleanup, err := HostGitCredentials(projectDir, grant)
+		// Askpass-файлы нельзя создавать внутри projectDir: `git clone ... .`
+		// требует пустой каталог, а staging-каталог креденшелов делает его
+		// непустым, из-за чего clone падает с «destination path '.' already
+		// exists and is not an empty directory». Держим staging рядом — в
+		// родительском каталоге, вне цели клонирования.
+		env, cleanup, err := HostGitCredentials(filepath.Dir(projectDir), grant)
 		if err != nil {
 			return "", "", fmt.Errorf("подготовить git-креденшелы проекта: %w", err)
 		}
