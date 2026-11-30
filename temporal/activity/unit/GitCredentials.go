@@ -102,9 +102,14 @@ func HostGitCredentials(baseDir string, grant credentials.Grant) ([]string, func
 	return hostAskpassEnv(stagingDir), func() { os.RemoveAll(stagingDir) }, nil
 }
 
-// InstallGitCredentialsForUnit копирует askpass и креденшелы в контейнер
-// через docker compose cp (не через argv/env) и возвращает env с путями.
-// cleanup удаляет файлы в контейнере и на хосте.
+// InstallGitCredentialsForUnit переносит askpass и креденшелы в контейнер
+// через stdin docker compose exec (не через argv/env) и возвращает env с
+// путями. cleanup удаляет файлы в контейнере и на хосте.
+//
+// docker compose cp здесь непригоден: он сохраняет uid хоста, а в
+// sysbox-контейнере этот uid не отображён (файл виден как nobody), поэтому
+// последующий chmod падает с EPERM. Поток stdin создаёт файл внутри
+// контейнера от его собственного root-пользователя.
 func InstallGitCredentialsForUnit(
 	ctx context.Context,
 	unitPath string,
@@ -123,29 +128,21 @@ func InstallGitCredentialsForUnit(
 		// Best effort: контейнер мог уже остановиться.
 		_, _ = utils.ExecCommandContext(context.Background(), unitPath, []string{
 			"docker", "compose", "exec", "-T", service,
-			"sh", "-c", "rm -f " + containerAskpassPath + " " + containerGitCredPath,
+			"sh", "-c", "rm -f " + shellQuote(containerAskpassPath) + " " + shellQuote(containerGitCredPath),
 		})
 		os.RemoveAll(stagingDir)
 	}
 
-	copies := [][2]string{
-		{hostAskpass, service + ":" + containerAskpassPath},
-		{hostCred, service + ":" + containerGitCredPath},
+	files := [][3]string{
+		{hostAskpass, containerAskpassPath, "700"},
+		{hostCred, containerGitCredPath, "600"},
 	}
 
-	for _, pair := range copies {
-		if _, err := utils.ExecCommandContext(ctx, unitPath, []string{"docker", "compose", "cp", pair[0], pair[1]}); err != nil {
+	for _, file := range files {
+		if err := writeFileInContainer(ctx, unitPath, service, file[0], file[1], file[2]); err != nil {
 			cleanup()
-			return nil, func() {}, fmt.Errorf("скопировать git-креденшелы в контейнер: %w", err)
+			return nil, func() {}, err
 		}
-	}
-
-	if _, err := utils.ExecCommandContext(ctx, unitPath, []string{
-		"docker", "compose", "exec", "-T", service,
-		"sh", "-c", "chmod 700 " + containerAskpassPath + " && chmod 600 " + containerGitCredPath,
-	}); err != nil {
-		cleanup()
-		return nil, func() {}, fmt.Errorf("ограничить права git-креденшелов в контейнере: %w", err)
 	}
 
 	env := []string{
@@ -154,4 +151,30 @@ func InstallGitCredentialsForUnit(
 	}
 
 	return env, cleanup, nil
+}
+
+// writeFileInContainer переносит hostPath в containerPath через stdin
+// docker compose exec и сразу выставляет права. Содержимое не попадает в
+// argv, а файл создаётся внутри контейнера, поэтому chmod работает и в
+// sysbox, где uid хоста не отображён в user namespace контейнера.
+func writeFileInContainer(ctx context.Context, dir, service, hostPath, containerPath, mode string) error {
+	file, err := os.Open(hostPath)
+	if err != nil {
+		return fmt.Errorf("открыть staging-файл: %w", err)
+	}
+	defer file.Close()
+
+	command := "umask 077 && cat > " + shellQuote(containerPath) +
+		" && chmod " + mode + " " + shellQuote(containerPath)
+
+	args := []string{
+		"docker", "compose", "exec", "-T", service,
+		"sh", "-c", command,
+	}
+
+	if _, err := utils.ExecCommandContextWithStdin(ctx, dir, args, file); err != nil {
+		return fmt.Errorf("скопировать файл в контейнер: %w", err)
+	}
+
+	return nil
 }

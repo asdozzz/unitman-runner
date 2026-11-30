@@ -2,10 +2,9 @@ services:
   workspace:
     container_name: ${UNITMAN_WORKSPACE_SLUG}.workspaces
     runtime: sysbox-runc
-    image: asdozzz/unitman-workspace:latest
-    build:
-      context: .
-      dockerfile: Dockerfile
+    # Предсобранный образ: dind + git + entrypoint. Сборки на месте нет.
+    # Значение приходит из раннера и фиксируется версией релиза.
+    image: ${UNITMAN_WORKSPACE_IMAGE:?UNITMAN_WORKSPACE_IMAGE is required}
     mem_limit: ${UNITMAN_MEMORY_LIMIT:-3072m}
     memswap_limit: ${UNITMAN_MEMORY_LIMIT:-3072m}
     stop_grace_period: 30s
@@ -33,9 +32,7 @@ services:
   # IDE работает в network namespace workspace и видит app-том read-only.
   ide:
     container_name: ${UNITMAN_WORKSPACE_SLUG}.ide
-    image: asdozzz/unitman-workspace-ide:latest
-    build:
-      context: ./ide
+    image: ${UNITMAN_WORKSPACE_IDE_IMAGE:?UNITMAN_WORKSPACE_IDE_IMAGE is required}
     network_mode: "service:workspace"
     depends_on:
       - workspace

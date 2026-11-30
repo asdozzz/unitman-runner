@@ -26,6 +26,7 @@ func OstanovitWorkspaceActivity(
 
 	if err := validateWorkspaceID(command.WorkspaceId); err != nil {
 		result.Success = 0
+		result.ErrorMessage = errorMessage(err)
 		tracker.add("validate workspace", "", err, time.Now())
 		tracker.publish(true)
 		result.Steps = []model.Step{}
@@ -47,6 +48,7 @@ func OstanovitWorkspaceActivity(
 	tracker.add(strings.Join(args, " "), strings.TrimSpace(msg), err, started)
 	if err != nil {
 		result.Success = 0
+		result.ErrorMessage = errorMessage(err)
 	}
 
 	tracker.publish(true)

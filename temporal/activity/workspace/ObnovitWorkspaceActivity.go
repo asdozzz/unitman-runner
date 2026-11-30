@@ -24,11 +24,12 @@ type ObnovitWorkspaceCommand struct {
 
 // ResultatObnovleniyaWorkspace — результат обновления workspace.
 type ResultatObnovleniyaWorkspace struct {
-	Success    int
-	Steps      []model.Step
-	ResponseId string
-	Projects   []ProjectResult
-	Files      []FileResult
+	Success      int
+	Steps        []model.Step
+	ResponseId   string
+	Projects     []ProjectResult
+	Files        []FileResult
+	ErrorMessage string
 }
 
 // FileResult — результат применения одного файла.
@@ -58,7 +59,9 @@ func ObnovitWorkspaceActivity(
 	defer func() {
 		if r := recover(); r != nil {
 			result.Success = 0
-			tracker.add("obnovit workspace", fmt.Sprint(r), errors.New(fmt.Sprint(r)), time.Now())
+			panicErr := errors.New(fmt.Sprint(r))
+			result.ErrorMessage = errorMessage(panicErr)
+			tracker.add("obnovit workspace", fmt.Sprint(r), panicErr, time.Now())
 			tracker.publish(true)
 			result.Steps = []model.Step{}
 		}
@@ -66,6 +69,7 @@ func ObnovitWorkspaceActivity(
 
 	if err := validateWorkspaceID(command.WorkspaceId); err != nil {
 		result.Success = 0
+		result.ErrorMessage = errorMessage(err)
 		tracker.add("validate workspace", "", err, time.Now())
 		tracker.publish(true)
 		result.Steps = []model.Step{}
@@ -79,6 +83,7 @@ func ObnovitWorkspaceActivity(
 	tracker.add("check workspace directory", workspaceDir, err, started)
 	if err != nil {
 		result.Success = 0
+		result.ErrorMessage = errorMessage(err)
 		tracker.publish(true)
 		result.Steps = []model.Step{}
 		return result, nil
@@ -86,6 +91,7 @@ func ObnovitWorkspaceActivity(
 
 	if readyErr := waitWorkspaceReady(ctx, workspaceDir); readyErr != nil {
 		result.Success = 0
+		result.ErrorMessage = errorMessage(readyErr)
 		tracker.add("wait workspace ready", "", readyErr, time.Now())
 		tracker.publish(true)
 		result.Steps = []model.Step{}
@@ -107,10 +113,11 @@ func ObnovitWorkspaceActivity(
 			tracker.add("fetch repo credentials "+project.ProjectName, "", grantErr, started)
 			key := errorKeyCredentials
 			result.Projects = append(result.Projects, ProjectResult{
-				ProjectId: project.ProjectId,
-				Name:      project.ProjectName,
-				Success:   false,
-				ErrorKey:  &key,
+				ProjectId:    project.ProjectId,
+				Name:         project.ProjectName,
+				Success:      false,
+				ErrorKey:     &key,
+				ErrorMessage: errorMessage(grantErr),
 			})
 			allOK = false
 			continue
@@ -121,9 +128,10 @@ func ObnovitWorkspaceActivity(
 		tracker.add("sync project "+project.ProjectName, redactURL(output), syncErr, started)
 
 		projectResult := ProjectResult{
-			ProjectId: project.ProjectId,
-			Name:      project.ProjectName,
-			Success:   syncErr == nil,
+			ProjectId:    project.ProjectId,
+			Name:         project.ProjectName,
+			Success:      syncErr == nil,
+			ErrorMessage: errorMessage(syncErr),
 		}
 
 		if syncErr != nil {
@@ -153,6 +161,7 @@ func ObnovitWorkspaceActivity(
 
 	if genErr := generateCodeWorkspace(ctx, workspaceDir, command.AllProjects, true, tracker); genErr != nil {
 		result.Success = 0
+		result.ErrorMessage = errorMessage(genErr)
 		tracker.publish(true)
 		result.Steps = []model.Step{}
 		return result, nil
@@ -160,10 +169,12 @@ func ObnovitWorkspaceActivity(
 
 	if applyErr := applyWorkspaceFiles(ctx, workspaceDir, command.Files, tracker); applyErr != nil {
 		allOK = false
+		result.ErrorMessage = errorMessage(applyErr)
 	}
 
 	if removeErr := removeWorkspaceFiles(ctx, workspaceDir, command.FilesToDelete, tracker); removeErr != nil {
 		allOK = false
+		result.ErrorMessage = errorMessage(removeErr)
 	}
 
 	for _, file := range command.Files {

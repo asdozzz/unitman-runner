@@ -134,6 +134,30 @@ func TestCollectWorkspaceArtifactsTotalLimit(t *testing.T) {
 	}
 }
 
+// Образ workspace — Alpine с BusyBox find, где нет GNU-расширения -printf.
+// Команда сбора обязана оставаться переносимой, иначе она падает на каждом ходе.
+func TestCollectWorkspaceArtifactsCommandIsBusyBoxCompatible(t *testing.T) {
+	exec, commands := fakeArtifactExec(t, nil, nil)
+
+	if _, err := collectWorkspaceArtifacts(context.Background(), "/host", "/workspace/out", exec); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(*commands) != 1 {
+		t.Fatalf("expected one command, got %d", len(*commands))
+	}
+
+	command := (*commands)[0]
+	if strings.Contains(command, "-printf") {
+		t.Fatalf("command must not rely on GNU find -printf: %q", command)
+	}
+	if !strings.Contains(command, "wc -c") {
+		t.Fatalf("command must measure size with wc -c: %q", command)
+	}
+	if !strings.Contains(command, "if [ -d ") || !strings.Contains(command, "done; fi") {
+		t.Fatalf("command must be a guarded shell loop: %q", command)
+	}
+}
+
 func TestCollectWorkspaceArtifactsMissingDirIsEmpty(t *testing.T) {
 	exec, _ := fakeArtifactExec(t, nil, nil)
 	files, err := collectWorkspaceArtifacts(context.Background(), "/host", "/workspace/out", exec)

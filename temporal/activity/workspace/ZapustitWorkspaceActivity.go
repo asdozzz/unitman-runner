@@ -45,7 +45,9 @@ func ZapustitWorkspaceActivity(
 		if r := recover(); r != nil {
 			result.Success = 0
 			started := time.Now()
-			tracker.add("zapustit workspace", fmt.Sprint(r), errors.New(fmt.Sprint(r)), started)
+			panicErr := errors.New(fmt.Sprint(r))
+			result.ErrorMessage = errorMessage(panicErr)
+			tracker.add("zapustit workspace", fmt.Sprint(r), panicErr, started)
 			tracker.publish(true)
 			result.Steps = []model.Step{}
 		}
@@ -56,6 +58,7 @@ func ZapustitWorkspaceActivity(
 	// освободить ресурсы.
 	if blocked, message := threat.BlockedMessage(); blocked {
 		result.Success = 0
+		result.ErrorMessage = message
 		tracker.add(resursnayaProverkaStep, message, errors.New(message), time.Now())
 		tracker.publish(true)
 		result.Steps = []model.Step{}
@@ -64,6 +67,7 @@ func ZapustitWorkspaceActivity(
 
 	if err := validateWorkspaceID(command.WorkspaceId); err != nil {
 		result.Success = 0
+		result.ErrorMessage = errorMessage(err)
 		tracker.add("validate workspace", "", err, time.Now())
 		tracker.publish(true)
 		result.Steps = []model.Step{}
@@ -72,6 +76,7 @@ func ZapustitWorkspaceActivity(
 
 	if len(command.Projects) == 0 {
 		result.Success = 0
+		result.ErrorMessage = "список проектов пуст"
 		tracker.add("validate projects", "", errors.New("список проектов пуст"), time.Now())
 		tracker.publish(true)
 		result.Steps = []model.Step{}
@@ -85,6 +90,7 @@ func ZapustitWorkspaceActivity(
 	tracker.add("mkdir "+workspaceDir, "", err, started)
 	if err != nil {
 		result.Success = 0
+		result.ErrorMessage = errorMessage(err)
 		tracker.publish(true)
 		result.Steps = []model.Step{}
 		return result, nil
@@ -92,6 +98,7 @@ func ZapustitWorkspaceActivity(
 
 	if err := prepareWorkspaceFiles(workspaceDir, command, tracker); err != nil {
 		result.Success = 0
+		result.ErrorMessage = errorMessage(err)
 		tracker.publish(true)
 		result.Steps = []model.Step{}
 		return result, nil
@@ -99,6 +106,7 @@ func ZapustitWorkspaceActivity(
 
 	if volErr := ensureVolumes(workspaceDir, command.WorkspaceId, tracker); volErr != nil {
 		result.Success = 0
+		result.ErrorMessage = errorMessage(volErr)
 		tracker.publish(true)
 		result.Steps = []model.Step{}
 		return result, nil
@@ -114,11 +122,14 @@ func ZapustitWorkspaceActivity(
 	tracker.publish(false)
 
 	started = time.Now()
-	upArgs := []string{"docker", "compose", "up", "-d", "--build"}
+	// Образы workspace и IDE предсобранные: compose только скачивает их из
+	// локального реестра (если их нет), сборки на месте нет.
+	upArgs := []string{"docker", "compose", "up", "-d"}
 	msg, upErr := utils.ExecCommandContext(ctx, workspaceDir, upArgs)
 	tracker.add(strings.Join(upArgs, " "), strings.TrimSpace(msg), upErr, started)
 	if upErr != nil {
 		result.Success = 0
+		result.ErrorMessage = errorMessage(upErr)
 		tracker.publish(true)
 		result.Steps = []model.Step{}
 		return result, nil
@@ -131,6 +142,7 @@ func ZapustitWorkspaceActivity(
 	tracker.add("wait workspace ready", "", readyErr, started)
 	if readyErr != nil {
 		result.Success = 0
+		result.ErrorMessage = errorMessage(readyErr)
 		tracker.publish(true)
 		result.Steps = []model.Step{}
 		return result, nil
@@ -141,6 +153,7 @@ func ZapustitWorkspaceActivity(
 	tracker.add("wait ide healthy", "", ideErr, started)
 	if ideErr != nil {
 		result.Success = 0
+		result.ErrorMessage = errorMessage(ideErr)
 		tracker.publish(true)
 		result.Steps = []model.Step{}
 		return result, nil
@@ -148,6 +161,7 @@ func ZapustitWorkspaceActivity(
 
 	if filesErr := applyWorkspaceFiles(ctx, workspaceDir, command.Files, tracker); filesErr != nil {
 		result.Success = 0
+		result.ErrorMessage = errorMessage(filesErr)
 		tracker.publish(true)
 		result.Steps = []model.Step{}
 		return result, nil
@@ -163,10 +177,11 @@ func ZapustitWorkspaceActivity(
 			tracker.add("fetch repo credentials "+project.ProjectName, "", grantErr, started)
 			key := errorKeyCredentials
 			result.Projects = append(result.Projects, ProjectResult{
-				ProjectId: project.ProjectId,
-				Name:      project.ProjectName,
-				Success:   false,
-				ErrorKey:  &key,
+				ProjectId:    project.ProjectId,
+				Name:         project.ProjectName,
+				Success:      false,
+				ErrorKey:     &key,
+				ErrorMessage: errorMessage(grantErr),
 			})
 			allProjectsOK = false
 			continue
@@ -177,9 +192,10 @@ func ZapustitWorkspaceActivity(
 		tracker.add("sync project "+project.ProjectName, redactURL(output), syncErr, started)
 
 		projectResult := ProjectResult{
-			ProjectId: project.ProjectId,
-			Name:      project.ProjectName,
-			Success:   syncErr == nil,
+			ProjectId:    project.ProjectId,
+			Name:         project.ProjectName,
+			Success:      syncErr == nil,
+			ErrorMessage: errorMessage(syncErr),
 		}
 
 		if syncErr != nil {
@@ -197,6 +213,7 @@ func ZapustitWorkspaceActivity(
 
 	if genErr := generateCodeWorkspace(ctx, workspaceDir, command.Projects, true, tracker); genErr != nil {
 		result.Success = 0
+		result.ErrorMessage = errorMessage(genErr)
 		tracker.publish(true)
 		result.Steps = []model.Step{}
 		return result, nil

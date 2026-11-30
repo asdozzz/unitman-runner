@@ -74,6 +74,22 @@ func TestExecCommandStdinIsClosed(t *testing.T) {
 	}
 }
 
+func TestExecCommandContextWithStdinPassesInput(t *testing.T) {
+	out, err := ExecCommandContextWithStdin(
+		context.Background(),
+		t.TempDir(),
+		[]string{"sh", "-c", "cat"},
+		strings.NewReader("secret-payload"),
+	)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	if out != "secret-payload" {
+		t.Fatalf("stdin was not passed through: %q", out)
+	}
+}
+
 func TestExecCommandContextCancellation(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()

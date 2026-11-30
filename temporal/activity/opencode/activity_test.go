@@ -764,7 +764,8 @@ func withWorkspaceExec(t *testing.T, findOutput string) *[]string {
 	previous := workspace.ExecCommandInWorkspace
 	workspace.ExecCommandInWorkspace = func(_ context.Context, _, command, _ string, _ []string) (string, error) {
 		commands = append(commands, command)
-		if strings.Contains(command, "find ") {
+		// Сбор артефактов — shell-цикл с `wc -c` (BusyBox find без -printf).
+		if strings.Contains(command, "wc -c") {
 			return findOutput, nil
 		}
 		return "", nil
@@ -847,7 +848,7 @@ func TestActivityWorkspaceTurnCollectsAndCleansArtifacts(t *testing.T) {
 	if !strings.Contains(joined, "rm -rf") {
 		t.Fatalf("outbox was not cleaned:\n%s", joined)
 	}
-	if !strings.Contains(joined, "find ") {
+	if !strings.Contains(joined, "wc -c") {
 		t.Fatalf("outbox was not scanned:\n%s", joined)
 	}
 

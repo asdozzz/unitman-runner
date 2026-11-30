@@ -27,6 +27,7 @@ func UdalitWorkspaceActivity(
 
 	if err := validateWorkspaceID(command.WorkspaceId); err != nil {
 		result.Success = 0
+		result.ErrorMessage = errorMessage(err)
 		tracker.add("validate workspace", "", err, time.Now())
 		tracker.publish(true)
 		result.Steps = []model.Step{}
@@ -42,6 +43,7 @@ func UdalitWorkspaceActivity(
 		tracker.add(strings.Join(args, " "), strings.TrimSpace(msg), err, started)
 		if err != nil {
 			result.Success = 0
+			result.ErrorMessage = errorMessage(err)
 			tracker.publish(true)
 			result.Steps = []model.Step{}
 			return result, nil
@@ -60,6 +62,7 @@ func UdalitWorkspaceActivity(
 	tracker.add(strings.Join(args, " "), strings.TrimSpace(msg), err, started)
 	if err != nil {
 		result.Success = 0
+		result.ErrorMessage = errorMessage(err)
 		tracker.publish(true)
 		result.Steps = []model.Step{}
 		return result, nil
@@ -70,6 +73,7 @@ func UdalitWorkspaceActivity(
 	tracker.add("remove workspace directory", "", removeErr, started)
 	if removeErr != nil {
 		result.Success = 0
+		result.ErrorMessage = errorMessage(removeErr)
 	}
 
 	tracker.publish(true)

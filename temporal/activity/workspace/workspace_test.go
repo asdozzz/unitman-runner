@@ -226,8 +226,8 @@ func withExecWorkspace(t *testing.T) *[]string {
 	}
 
 	previousCopy := copyFileToWorkspace
-	copyFileToWorkspace = func(_ context.Context, _, _, target string) (string, error) {
-		commands = append(commands, "cp -> "+target)
+	copyFileToWorkspace = func(_ context.Context, _, _, target, mode string) (string, error) {
+		commands = append(commands, "cp -> "+target+" ("+mode+")")
 		return "", nil
 	}
 
@@ -317,8 +317,10 @@ func TestApplyWorkspaceFilesCopiesAndMarksReadOnly(t *testing.T) {
 	if !strings.Contains(joined, "mkdir -p") || !strings.Contains(joined, workspaceFilesDirName) {
 		t.Fatalf("files directory was not prepared:\n%s", joined)
 	}
-	if !strings.Contains(joined, "chmod 0444") || !strings.Contains(joined, "/unitman_files/notes.txt") {
-		t.Fatalf("file was not made read-only:\n%s", joined)
+	// Права выставляются в том же шаге копирования (chmod внутри контейнера),
+	// поэтому проверяем режим, переданный в copyFileToWorkspace.
+	if !strings.Contains(joined, "/unitman_files/notes.txt (0444)") {
+		t.Fatalf("file was not copied as read-only:\n%s", joined)
 	}
 }
 

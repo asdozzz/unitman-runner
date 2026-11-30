@@ -126,10 +126,12 @@ func artifactContentType(name string) (string, bool) {
 // collectWorkspaceArtifacts читает каталог-исходящий ящик внутри контейнера
 // workspace и возвращает отфильтрованный список файлов.
 //
-// Используется GNU find с -printf '%f\t%s\n': образ workspace построен на
-// Debian и содержит GNU findutils. Отсутствие каталога не является ошибкой —
-// команда обёрнута в `if [ -d ... ]`. Ошибка возвращается только при сбое
-// исполнения команды в контейнере.
+// Команда обязана быть переносимой: образ workspace собран на Alpine, и `find`
+// там — BusyBox, который не поддерживает GNU-расширение `-printf`. Поэтому
+// список собирает POSIX-shell цикл: глоб раскрывает сама оболочка (имена с
+// пробелами не ломаются), размер даёт `wc -c`. Отсутствие каталога не является
+// ошибкой — команда обёрнута в `if [ -d ... ]`. Ошибка возвращается только при
+// сбое исполнения команды в контейнере.
 func collectWorkspaceArtifacts(
 	ctx context.Context,
 	workspaceDir, artifactDir string,
@@ -143,7 +145,10 @@ func collectWorkspaceArtifacts(
 	}
 
 	command := "if [ -d " + shellQuote(artifactDir) + " ]; then " +
-		"find " + shellQuote(artifactDir) + " -maxdepth 1 -type f -printf '%f\\t%s\\n'; fi"
+		"for f in " + shellQuote(artifactDir) + "/*; do " +
+		"[ -f \"$f\" ] || continue; " +
+		"printf '%s\\t%s\\n' \"${f##*/}\" \"$(wc -c < \"$f\")\"; " +
+		"done; fi"
 
 	output, err := exec(ctx, workspaceDir, command, workspaceContainerDir, nil)
 	if err != nil {

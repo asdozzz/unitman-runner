@@ -126,7 +126,7 @@ func ExecCommandWithTimeout(workingDirectory string, app []string, timeout time.
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 
-	return execCommand(ctx, workingDirectory, app, timeout, cancel, nil)
+	return execCommand(ctx, workingDirectory, app, timeout, cancel, nil, nil)
 }
 
 // ExecCommandContext выполняет команду с привязкой к родительскому контексту.
@@ -135,7 +135,7 @@ func ExecCommandContext(ctx context.Context, workingDirectory string, app []stri
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 
-	return execCommand(ctx, workingDirectory, app, 0, cancel, nil)
+	return execCommand(ctx, workingDirectory, app, 0, cancel, nil, nil)
 }
 
 // ExecCommandContextWithEnv выполняет команду с дополнительными переменными
@@ -149,7 +149,25 @@ func ExecCommandContextWithEnv(
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 
-	return execCommand(ctx, workingDirectory, app, 0, cancel, env)
+	return execCommand(ctx, workingDirectory, app, 0, cancel, env, nil)
+}
+
+// ExecCommandContextWithStdin выполняет команду, передавая ей stdin из reader.
+//
+// Нужен, чтобы класть секреты и файлы в контейнер без появления значений в
+// argv/env: `docker compose cp` сохраняет uid хоста, который в sysbox-контейнере
+// не отображён, из-за чего последующий chmod падает с EPERM. Поток через stdin
+// создаёт файл внутри контейнера от его собственного root-пользователя.
+func ExecCommandContextWithStdin(
+	ctx context.Context,
+	workingDirectory string,
+	app []string,
+	stdin io.Reader,
+) (string, error) {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
+	return execCommand(ctx, workingDirectory, app, 0, cancel, nil, stdin)
 }
 
 func execCommand(
@@ -159,6 +177,7 @@ func execCommand(
 	timeout time.Duration,
 	cancel func(),
 	extraEnv []string,
+	stdin io.Reader,
 ) (string, error) {
 	if cancel == nil {
 		cancel = func() {}
@@ -170,8 +189,8 @@ func execCommand(
 		cmd.Env = append(os.Environ(), extraEnv...)
 	}
 	applyEnvFileForCompose(cmd, workingDirectory, app)
-	// Ввод не поддерживаем: дочерний процесс читает из /dev/null и сразу получает EOF.
-	cmd.Stdin = nil
+	// nil означает /dev/null: дочерний процесс сразу получает EOF.
+	cmd.Stdin = stdin
 	// Отдельная группа процессов, чтобы по таймауту завершить команду вместе с дочерними процессами.
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 

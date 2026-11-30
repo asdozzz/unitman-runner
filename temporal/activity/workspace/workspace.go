@@ -106,6 +106,9 @@ type ResultatZapuskaWorkspace struct {
 	Steps      []model.Step
 	ResponseId string
 	Projects   []ProjectResult
+	// ErrorMessage — настоящий текст ошибки (уже без секретов). Заполняется
+	// при Success=0, чтобы бэкенд показал причину, а не общий ключ.
+	ErrorMessage string
 }
 
 // ProjectResult — результат подготовки одного проекта.
@@ -114,13 +117,39 @@ type ProjectResult struct {
 	Name      string
 	Success   bool
 	ErrorKey  *string
+	// ErrorMessage — настоящий текст ошибки синка проекта (без секретов).
+	ErrorMessage string
 }
 
 // ResultatOperaciiWorkspace — общий результат stop/delete.
 type ResultatOperaciiWorkspace struct {
-	Success    int
-	Steps      []model.Step
-	ResponseId string
+	Success      int
+	Steps        []model.Step
+	ResponseId   string
+	ErrorMessage string
+}
+
+// maxErrorMessageLength ограничивает текст ошибки, уходящий в Temporal и БД:
+// вывод сборки/клонирования бывает многомегабайтным.
+const maxErrorMessageLength = 4000
+
+// errorMessage превращает ошибку в безопасный для показа текст: маскирует
+// учётные данные в URL и обрезает хвост длинного вывода.
+func errorMessage(err error) string {
+	if err == nil {
+		return ""
+	}
+
+	text := redactURL(strings.TrimSpace(err.Error()))
+	if text == "" {
+		return ""
+	}
+
+	if len(text) > maxErrorMessageLength {
+		text = text[:maxErrorMessageLength] + "…"
+	}
+
+	return text
 }
 
 // ResultatProverkiWorkspace — результат проверки незакоммиченных изменений.
@@ -261,11 +290,26 @@ var ExecCommandInWorkspace = func(ctx context.Context, dir, command, workDir str
 	return execWorkspace(ctx, dir, command, workDir, env)
 }
 
-// copyFileToWorkspace копирует файл с хоста в запущенный контейнер workspace.
-// Переменная, чтобы активности можно было покрыть тестами без docker compose.
-var copyFileToWorkspace = func(ctx context.Context, dir, source, target string) (string, error) {
-	args := []string{"docker", "compose", "cp", source, workspaceComposeService + ":" + target}
-	return utils.ExecCommandContext(ctx, dir, args)
+// copyFileToWorkspace копирует файл с хоста в запущенный контейнер workspace
+// через stdin и сразу выставляет права. docker compose cp сохраняет uid хоста,
+// не отображённый в sysbox-контейнере, из-за чего последующий chmod падал с
+// EPERM. Переменная, чтобы активности можно было покрыть тестами без compose.
+var copyFileToWorkspace = func(ctx context.Context, dir, source, target, mode string) (string, error) {
+	file, err := os.Open(source)
+	if err != nil {
+		return "", fmt.Errorf("открыть файл вложения: %w", err)
+	}
+	defer file.Close()
+
+	command := "umask 077 && cat > " + shellQuote(target) +
+		" && chmod " + mode + " " + shellQuote(target)
+
+	args := []string{
+		"docker", "compose", "exec", "-T", workspaceComposeService,
+		"sh", "-c", command,
+	}
+
+	return utils.ExecCommandContextWithStdin(ctx, dir, args, file)
 }
 
 // stepTracker накапливает шаги и публикует их через существующий saveSteps
@@ -407,6 +451,10 @@ func writeWorkspaceEnv(workspaceDir string, command ZapustitWorkspaceCommand) er
 		{"UNITMAN_READ_ONLY", readOnly},
 		{"UNITMAN_MEMORY_LIMIT", strconv.Itoa(memory) + "m"},
 		{"UNITMAN_REGISTRY_HOST", registryHost},
+		// Образы предсобранные: compose только скачивает их из реестра
+		// установки. Сборки на месте нет, поэтому старт не зависит от apt/apk.
+		{"UNITMAN_WORKSPACE_IMAGE", configuration.WorkspaceImageRef()},
+		{"UNITMAN_WORKSPACE_IDE_IMAGE", configuration.WorkspaceIdeImageRef()},
 		{"COMPOSE_PROJECT_NAME", "workspace_" + command.WorkspaceId},
 		{"UNITMAN_WORKSPACE_APP_VOLUME", volumes.App},
 		{"UNITMAN_WORKSPACE_DOCKER_VOLUME", volumes.Docker},
@@ -617,18 +665,11 @@ func applyWorkspaceFiles(
 		}
 
 		target := workspaceContainerDir + "/" + workspaceFilesDirName + "/" + file.Name
-		msg, copyErr := copyFileToWorkspace(ctx, workspaceDir, tempPath, target)
+		msg, copyErr := copyFileToWorkspace(ctx, workspaceDir, tempPath, target, "0444")
 		_ = os.Remove(tempPath)
 		tracker.add("copy file "+file.Name, strings.TrimSpace(msg), copyErr, started)
 		if copyErr != nil {
 			return fmt.Errorf("не удалось скопировать файл %s: %w", file.Name, copyErr)
-		}
-
-		started = time.Now()
-		msg, err = execWorkspace(ctx, workspaceDir, "chmod 0444 "+shellQuote(target), workspaceContainerDir, nil)
-		tracker.add("chmod file "+file.Name, strings.TrimSpace(msg), err, started)
-		if err != nil {
-			return fmt.Errorf("не удалось сделать файл %s read-only: %w", file.Name, err)
 		}
 	}
 

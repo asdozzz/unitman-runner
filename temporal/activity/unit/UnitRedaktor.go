@@ -366,13 +366,10 @@ func copyTokenIntoUnit(unitPath, token string) error {
 		return fmt.Errorf("подготовить каталог сессии: %w", err)
 	}
 
-	destination := unitComposeService + ":" + unitEditorTokenPath + ".tmp"
-	if _, err := utils.ExecCommand(unitPath, []string{"docker", "compose", "cp", tokenFile, destination}); err != nil {
+	// Токен переносим потоком stdin, а не docker compose cp: cp сохраняет uid
+	// хоста, не отображённый в sysbox-контейнере, из-за чего chmod падает с EPERM.
+	if err := writeFileInContainer(context.Background(), unitPath, unitComposeService, tokenFile, unitEditorTokenPath, "600"); err != nil {
 		return fmt.Errorf("скопировать токен в юнит: %w", err)
-	}
-
-	if _, err := ExecInUnitContainer(unitPath, "mv "+unitEditorTokenPath+".tmp "+unitEditorTokenPath+" && chmod 600 "+unitEditorTokenPath); err != nil {
-		return fmt.Errorf("зафиксировать токен в юните: %w", err)
 	}
 
 	return nil
