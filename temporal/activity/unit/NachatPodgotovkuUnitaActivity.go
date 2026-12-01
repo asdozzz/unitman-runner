@@ -149,7 +149,7 @@ func NachatPodgotovkuUnitaActivity(ctx context.Context, command NachatPodgotovku
 		return wrapResultatPogotovki(result), nil
 	}
 
-	registryHost, cacheRepo, err := ResolveRegistry(configuration.RegistryHost)
+	registryHost, _, err := ResolveRegistry(configuration.RegistryHost)
 	result.Steps = model.AddStepToSteps(result.Steps, "resolve registry host", "", err, time.Now().Unix())
 	if err != nil {
 		result.Success = 0
@@ -173,7 +173,6 @@ func NachatPodgotovkuUnitaActivity(ctx context.Context, command NachatPodgotovku
 		{"UNITMAN_UNIT_DOCKER_VOLUME", volumes.Docker},
 		{"UNITMAN_MEMORY_LIMIT", command.ContainerSettings.MemoryLimit},
 		{"UNITMAN_REGISTRY_HOST", registryHost},
-		{"UNITMAN_CACHE_REPO", cacheRepo},
 	}
 
 	variables, resolveErr := unitvariables.ResolveFromConfig(command.Variables, command.Id)
@@ -309,9 +308,10 @@ func NachatPodgotovkuUnitaActivity(ctx context.Context, command NachatPodgotovku
 }
 
 // ResolveRegistry нормализует registryHost из config.json к каноническому виду
-// scheme://host[:port] без завершающего слэша и возвращает authority host[:port]
-// для docker-ссылок (UNITMAN_CACHE_REPO). Экспортирован, чтобы path workspace
-// использовал ту же нормализацию и не дублировал логику.
+// scheme://host[:port] без завершающего слэша и возвращает authority host[:port].
+// Authority используется для docker-флагов dind (--insecure-registry), а не для
+// ссылок на образы: образы берутся из config.ImagePrefix. Экспортирован, чтобы
+// path workspace использовал ту же нормализацию и не дублировал логику.
 func ResolveRegistry(value string) (string, string, error) {
 	registryHost := strings.TrimRight(strings.TrimSpace(value), "/")
 	if registryHost == "" {

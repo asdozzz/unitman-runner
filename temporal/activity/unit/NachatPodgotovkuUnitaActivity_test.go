@@ -7,7 +7,7 @@ import (
 
 // TestResolveRegistryCanonicalFormat закрепляет канонический вид
 // scheme://host[:port] без завершающего слэша и authority host[:port],
-// который попадает в UNITMAN_CACHE_REPO.
+// который используется для docker-флагов dind.
 func TestResolveRegistryCanonicalFormat(t *testing.T) {
 	cases := []struct {
 		name          string

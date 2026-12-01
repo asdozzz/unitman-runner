@@ -26,8 +26,11 @@ type Configuration struct {
 	// RunnerSecret — per-runner секрет HMAC-SHA256 для callback-подписей.
 	// Всегда 64 hex-символа; никогда не берётся из окружения.
 	RunnerSecret string `json:"runnerSecret"`
-	// RegistryHost — Docker-ссылка реестра host:ports.registry без схемы
-	// (image reference не допускает scheme).
+	// RegistryHost — Docker-ссылка реестра host:ports.registry без схемы.
+	// Используется только для docker-флагов dind внутри юнита/workspace
+	// (--registry-mirror/--insecure-registry): реестр работает как
+	// pull-through-прокси Docker Hub. Ссылки на наши образы строятся из
+	// config.ImagePrefix, а не из этого поля.
 	RegistryHost string `json:"registryHost"`
 }
 

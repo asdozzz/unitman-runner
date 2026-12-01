@@ -28,60 +28,57 @@ var (
 	// новый бинарь. Подставляется линкером при релизной сборке.
 	UpdateRepository = "ghcr.io/owner/unitman-release"
 
-	// ImagePrefix — префикс реестра, откуда хост раннера тянет предсобранные
-	// образы напрямую (например, ghcr.io/<owner>). Локальный реестр бэкенда —
-	// pull-through proxy и не принимает push, поэтому в релизе образы берутся
-	// из GHCR, а не из локального реестра. Пустое значение — старый путь через
-	// registryHost (dev/офлайн).
+	// ImagePrefix — единственный источник ссылок на предсобранные образы
+	// (unit, ide, workspace, workspace-ide). В релизной сборке фиксируется
+	// ldflags (например, ghcr.io/<owner>), поэтому все установки тянут образы
+	// из одного места. Локальный реестр используется только как
+	// pull-through-прокси Docker Hub и не хранит наши образы. Пустое значение
+	// оставлено для dev-сборок: тогда возвращается короткое имя репозитория.
 	ImagePrefix = ""
 )
 
-// UnitImageRef возвращает ссылку на образ юнита для реестра установки.
+// UnitImageRef возвращает ссылку на образ юнита.
 func (c Configuration) UnitImageRef() string {
 	return c.imageRef(UnitImageRepository)
 }
 
-// IdeImageRef возвращает ссылку на образ IDE для реестра установки.
+// IdeImageRef возвращает ссылку на образ IDE.
 func (c Configuration) IdeImageRef() string {
 	return c.imageRef(IdeImageRepository)
 }
 
-// WorkspaceImageRef возвращает ссылку на образ workspace. В релизе берётся
-// из ImagePrefix (GHCR, хост тянет напрямую), иначе — из локального реестра.
+// WorkspaceImageRef возвращает ссылку на образ workspace.
 func (c Configuration) WorkspaceImageRef() string {
-	return c.workspaceImageRef(WorkspaceImageRepository)
+	return c.imageRef(WorkspaceImageRepository)
 }
 
 // WorkspaceIdeImageRef возвращает ссылку на образ IDE workspace.
 func (c Configuration) WorkspaceIdeImageRef() string {
-	return c.workspaceImageRef(WorkspaceIdeImageRepository)
+	return c.imageRef(WorkspaceIdeImageRepository)
 }
 
-func (c Configuration) workspaceImageRef(repository string) string {
+// imageRef собирает ссылку на предсобранный образ из ImagePrefix.
+//
+// ImagePrefix — единственный источник ссылок на образы unit/ide/workspace:
+// в релизной сборке он фиксируется ldflags (ghcr.io/<owner>). Локальный
+// реестр используется только как pull-through-прокси Docker Hub и никогда
+// не хранит наши образы. Пустой ImagePrefix оставлен для dev-сборок: тогда
+// возвращается короткое имя репозитория (unitman/unit:<tag>), которое docker
+// находит в локальном кэше без обращения к сети.
+func (Configuration) imageRef(repository string) string {
+	tag := strings.TrimSpace(UnitImageTag)
+	if tag == "" {
+		tag = BuildVersion
+	}
+
+	repo := strings.TrimLeft(strings.TrimSpace(repository), "/")
 	prefix := strings.TrimRight(strings.TrimSpace(ImagePrefix), "/")
 	if prefix == "" {
-		return c.imageRef(repository)
+		return repo + ":" + tag
 	}
 
-	tag := strings.TrimSpace(UnitImageTag)
-	if tag == "" {
-		tag = BuildVersion
-	}
-
-	// repository = unitman/workspace -> ghcr.io/<owner>/unitman-workspace:<tag>
-	name := strings.TrimPrefix(strings.TrimLeft(strings.TrimSpace(repository), "/"), "unitman/")
+	// repository = unitman/workspace -> <prefix>/unitman-workspace:<tag>
+	name := strings.TrimPrefix(repo, "unitman/")
 
 	return prefix + "/unitman-" + name + ":" + tag
-}
-
-func (c Configuration) imageRef(repository string) string {
-	tag := strings.TrimSpace(UnitImageTag)
-	if tag == "" {
-		tag = BuildVersion
-	}
-
-	host := strings.TrimRight(strings.TrimSpace(c.RegistryHost), "/")
-	repo := strings.TrimLeft(strings.TrimSpace(repository), "/")
-
-	return host + "/" + repo + ":" + tag
 }

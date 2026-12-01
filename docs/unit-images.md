@@ -18,14 +18,18 @@
 Ссылки фиксируются при сборке раннера и не читаются из `unitman.yaml`:
 
 ```dotenv
-UNITMAN_UNIT_IMAGE=<registryHost>/unitman/unit:<releaseVersion>
-UNITMAN_IDE_IMAGE=<registryHost>/unitman/ide:<releaseVersion>
+UNITMAN_UNIT_IMAGE=<imagePrefix>/unitman-unit:<releaseVersion>
+UNITMAN_IDE_IMAGE=<imagePrefix>/unitman-ide:<releaseVersion>
 ```
 
-- `<registryHost>` приходит из ответа регистрации раннера (`config.json`).
-- Репозитории и тег задаются при сборке через ldflags
-  (`runner/config.UnitImageRepository`, `IdeImageRepository`, `UnitImageTag`)
-  и по умолчанию используют `BuildVersion`.
+- `<imagePrefix>` задаётся при сборке через ldflags (`runner/config.ImagePrefix`)
+  и в релизе равен `ghcr.io/<owner>` — единственный источник истины для всех
+  предсобранных образов.
+- Пакеты `unitman-unit`, `unitman-ide`, `unitman-workspace`,
+  `unitman-workspace-ide` публичные: раннер тянет их без `docker login`.
+- `registryHost` из `config.json` больше не участвует в ссылках на образы: он
+  нужен только для docker-флагов dind (`--registry-mirror`/`--insecure-registry`),
+  где локальный реестр работает как pull-through-прокси Docker Hub.
 - Окружение процесса раннера и конфиг проекта образы не переопределяют.
 
 ## Сборка для разработки
@@ -34,28 +38,25 @@ UNITMAN_IDE_IMAGE=<registryHost>/unitman/ide:<releaseVersion>
 make images-dev
 ```
 
-Собирает локальные теги:
+Собирает локальные dev-теги:
 
 - `unitman/unit:dev`
 - `unitman/ide:dev`
+- `unitman/workspace:dev`
+- `unitman/workspace-ide:dev`
 
-Для release-сборки и публикации:
-
-```sh
-make images-push
-```
-
-Отдельные цели: `dind-dev`, `ide-dev`, `dind-build`, `ide-build`,
-`dind-push`, `ide-push`.
+Публикация релизных образов выполняется workflow `unitman-release` в GHCR.
+Цели `*-push` в Makefile оставлены для ручной публикации с явно заданным тегом.
 
 ## Запуск с dev-образами
 
-Для локальной проверки соберите образ и опубликуйте его в реестре установки
-под именем `unitman/unit` или `unitman/ide` с нужным тегом, либо соберите
-раннер с переопределёнными ldflags:
+При пустом `ImagePrefix` раннер ссылается на короткие имена (`unitman/unit:dev`
+и т.д.), и docker берёт локально собранный образ без обращения к реестру.
+Либо соберите раннер с переопределённым префиксом:
 
 ```sh
 go build -ldflags "\
+  -X runner/config.ImagePrefix=ghcr.io/<owner> \
   -X runner/config.UnitImageTag=dev" -o main .
 ```
 
@@ -127,5 +128,6 @@ OpenCode не обнаруживает `skill/` автоматически.
 
 ## Workspace
 
-Workspace пока использует прежнюю схему: IDE поднимается вместе с workspace.
-Перевод workspace на предсобранные образы и профиль — отдельный этап.
+Workspace использует те же предсобранные образы из `<imagePrefix>`
+(`unitman-workspace`, `unitman-workspace-ide`) и поднимает unit и IDE тем же
+способом, что и юнит.

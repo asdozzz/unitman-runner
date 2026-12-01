@@ -1,0 +1,13 @@
+.git
+.idea
+projects/
+workspaces/
+cert/
+config.json
+config.json.*
+runner-state.db
+runner.log
+runner.pid
+main
+*.bak
+.env
