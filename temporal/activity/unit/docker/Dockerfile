@@ -1,4 +1,4 @@
-FROM asdozzz/unitman-unit:latest
+FROM asdozzz/unitman-unit:legacy
 
 WORKDIR /app
 
