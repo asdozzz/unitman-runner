@@ -1,6 +1,8 @@
 module runner
 
-go 1.18
+// log/slog доступен с Go 1.21 (temporal/utils/redact.go), поэтому директива
+// поднята с 1.18. actions/setup-go ставит тулчейн по этой строке.
+go 1.21
 
 require (
 	go.etcd.io/bbolt v1.3.8

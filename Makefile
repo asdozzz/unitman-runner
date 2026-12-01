@@ -19,18 +19,16 @@ IDE_DEV_IMAGE ?= unitman/ide:dev
 IDE_CONTEXT ?= temporal/activity/unit/docker-dind/ide
 IDE_DOCKERFILE ?= $(IDE_CONTEXT)/Dockerfile
 
-# Dev-образы собираются под именем, которое ждёт раннер: локальный реестр
-# бэкенда — pull-through proxy и не принимает push, поэтому тег создаётся
-# локально (docker build), а compose берёт его без обращения к сети.
-REGISTRY_HOST ?= localhost:5000
-
+# Dev-образы собираются под короткими именами unitman/<image>:dev. При пустом
+# ImagePrefix раннер ссылается именно на них, и docker берёт образ из
+# локального кэша без обращения к реестру.
 WORKSPACE_IMAGE ?= unitman/workspace:latest
-WORKSPACE_DEV_IMAGE ?= $(REGISTRY_HOST)/unitman/workspace:dev
+WORKSPACE_DEV_IMAGE ?= unitman/workspace:dev
 WORKSPACE_CONTEXT ?= temporal/activity/workspace/docker-dind
 WORKSPACE_DOCKERFILE ?= $(WORKSPACE_CONTEXT)/Dockerfile.temp
 
 WORKSPACE_IDE_IMAGE ?= unitman/workspace-ide:latest
-WORKSPACE_IDE_DEV_IMAGE ?= $(REGISTRY_HOST)/unitman/workspace-ide:dev
+WORKSPACE_IDE_DEV_IMAGE ?= unitman/workspace-ide:dev
 WORKSPACE_IDE_CONTEXT ?= $(WORKSPACE_CONTEXT)/ide
 WORKSPACE_IDE_DOCKERFILE ?= $(WORKSPACE_IDE_CONTEXT)/Dockerfile
 
@@ -77,6 +75,8 @@ dind: dind-build dind-push
 images-dev: dind-dev ide-dev workspace-dev workspace-ide-dev
 
 # Собрать и отправить все предсобранные образы юнита и workspace.
+# Релизная публикация выполняется workflow unitman-release в GHCR; цели *-push
+# оставлены для ручной публикации с явно заданным тегом.
 images-push: dind-build dind-push ide-build ide-push workspace-build workspace-push workspace-ide-build workspace-ide-push
 
 # Совместимый алиас для существующих скриптов и IDE-конфигураций.
