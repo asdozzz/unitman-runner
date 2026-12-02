@@ -81,3 +81,23 @@ images-push: dind-build dind-push ide-build ide-push workspace-build workspace-p
 
 # Совместимый алиас для существующих скриптов и IDE-конфигураций.
 dind-unit: dind
+
+# Интеграционный тест жизненного цикла реального контейнера юнита.
+# Требует локальный Docker с runtime sysbox-runc. Dev-образ юнита собирается
+# автоматически при отсутствии. Без sysbox тест мягко скипается.
+test-integration:
+	@if [ -z "$$UNITMAN_TEST_UNIT_IMAGE" ] && ! docker image inspect $(DIND_DEV_IMAGE) >/dev/null 2>&1; then \
+		echo "Образ $(DIND_DEV_IMAGE) не найден, собираю..."; \
+		$(MAKE) dind-dev; \
+	fi
+	go test -tags=integration -count=1 -v -timeout 20m ./integration
+
+# Удаляет контейнеры, тома и каталоги, оставшиеся после прерванных
+# интеграционных тестов. Не трогает сеть unitman_default: её может
+# использовать работающий раннер.
+test-integration-clean:
+	@ids="$$(docker ps -aq --filter 'name=unitman-it-')"; \
+	if [ -n "$$ids" ]; then docker rm -f $$ids; fi
+	@vols="$$(docker volume ls -q --filter 'name=unitman-it-')"; \
+	if [ -n "$$vols" ]; then docker volume rm -f $$vols; fi
+	@rm -rf projects/unitman-it-*
